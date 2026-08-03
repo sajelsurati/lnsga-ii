@@ -5,10 +5,26 @@ import time
 
 class New_Dnsga2:
 
-    # def pt is the number of solutions propogated forward
+    # nt is the number of time-steps or seasons (in the context of crop rotation)
+    # normalize ensures the sum of the variables in each dictionary entry is 1
+    # The meanings of some of the class variables below differ slightly based on whether they are used in the
+    # context of the social welfare or lookback formulation.
+
+    # In the social welfare context:
+        # zeta is irrelevant 
+        # tau_t is the number of evolution cycles between the randomly initialized population and the final population
+        # pt is the number of solutions returned from the total population at the end of computation
+
+    # In the lookback context:
+        # zeta is the percentage of the population that is replaced by random or mutated solutions after entries for a time-step are computed
+        # tau_t is the number of evolution cycles a population goes through to compute entries of a single time-step   
+        # pt is the number of entries propogated forward at each time-step and also the total number of solutions returned at the end
+
+    # Note: the term population refers to the list of solutions in the social welfare context but to the list of entries for a time-step
+    # in the lookback context. We will distingiush between them using the terms social population and lookback population.
+    
     def __init__(self, objective_list, constraints, num_vars, min_values, max_values, previous_solution, population_size=100, mutation_percent=.3, 
-                 dynamic_parent_percent=.1, dynamic_type='a', zeta = .4, detection_cutoff = 0, nt = 10, tau_t = 5,
-                 pt = 5, beginning_lookback = 0, normalize = True):
+                 dynamic_type='a', zeta = .4, nt = 10, tau_t = 5, pt = 5, normalize = True):
         self.min_values = min_values
         self.max_values = max_values
         self.objective_list = objective_list
@@ -18,10 +34,8 @@ class New_Dnsga2:
         self.generation_num = 0
         self.mutation_percent = mutation_percent
         self.constraints = constraints
-        self.parent_percent = dynamic_parent_percent
         self.dynamic_type = dynamic_type
         self.zeta = zeta
-        self.detection_cutoff = detection_cutoff
         self.nt = nt
         self.tau_t = tau_t
         self.pt = pt
@@ -30,7 +44,7 @@ class New_Dnsga2:
 
         self.solutions = [] #list of solution objects
 
-        for _ in range(self.population_size):
+        for _ in range(self.pt):
             self.solutions.append(Solution())
         self.solutions = np.array(self.solutions,dtype=Solution)
 
