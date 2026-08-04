@@ -1,8 +1,11 @@
 import numpy as np
 from Solution import Solution
 import copy
-import time
 
+# this class contains code that computes pareto optimal solutions both for the
+# lookback and social welfare formualtion of the looped formulation of DMOO problems.
+
+# Each solution is a dictionary mapping a time-step to a list of assignments of variables for that time-step 
 class New_Dnsga2:
 
     # nt is the number of time-steps or seasons (in the context of crop rotation)
@@ -496,36 +499,56 @@ class New_Dnsga2:
 
         return fronts[self.population_size] == 0, suggested_entry
                             
-                
+    def run_newdnsga2(self, social=False):
+        if social:
+            # initialize the social population with random valid entries
+            self.initialize_solutions(previous_solution=None, social = social)
+            # evolve the population for the specified number of generations
+            for gen in range(self.tau_t):
+                self.solutions = self.generation_step_social(self.solutions)
 
-    def run_newdnsga2(self, num_loops):
+            return self.solutions[:self.pt]    
+
+        # initialize the lookback population by populating it with copies of self.prev_sol
         self.initialize_solutions(previous_solution=self.prev_sol)
-        propogation_sols = self.original_iteration(t=0.0)
+        propogation_sols = self.select_propogate_values(-1, self.solutions, True)  #-1 is a dummy
+    
         for step in range(1, self.nt): # because there will be nt-1 iterations (not including the 1st iteration)
-            t = round(1/self.nt * step,5)
-            print('time',t)
-            self.initialize_solutions(recalculate=True, t=t)
-            propogation_sols = self.future_iteration(t, propogation_sols)
-        for i in range(len(propogation_sols)):
-            propogation_sols[i].solution_dict[round(-1/self.nt,5)] = self.solutions[i].solution_dict[round(1-1/self.nt,5)]
-        self.test_convergence()
-        for loop in range(1, num_loops):
-            for step in range(self.nt): # because there will be nt-1 iterations (not including the 1st iteration)
-                t = round(1/self.nt * step,5)
-                print('time',t)
-                self.initialize_solutions(recalculate=True, t=t)
-                if step == self.nt - 1 and loop == num_loops-1:
-                    self.solutions = self.future_iteration(t, propogation_sols, last_iteration=True)
-                propogation_sols = self.future_iteration(t, propogation_sols)
-            for i in range(len(propogation_sols)):
-                propogation_sols[i].solution_dict[round(-1/self.nt,5)] = self.solutions[i].solution_dict[round(1-1/self.nt,5)]
-            self.test_convergence()
-        values = []
-        for step in range(self.nt):
-            t = round(1/self.nt * step,5)
-            for i in range(self.population_size):
-                self.population[i] = self.solutions[i].solution_dict[t]
-                # self.solutions[i].solution_dict.pop(self.solutions[i].solution_dict[round(-1/self.nt,5)], None)
-            obj_vals = self.evaluate_fitness(t=t)
-            values.append(obj_vals)
-        return values, self.solutions
+            t = round((1/self.nt) * step, 5)
+            total_sols = []
+            for prop_sol in propogation_sols:
+                # use each prop_sol to evolve a population for the next time-step
+                for gen in range(self.tau_t):
+                    self.population = self.generation_step(prop_sol, self.population, t)
+
+                # put each entry of the evolved population into a dictionary with its parent prop_sol and append it to total_sols
+                for i in range(self.population_size):
+                    new_sol = Solution()
+                    new_sol.solution_dict = copy.deepcopy(prop_sol.solution_dict)
+                    new_sol.solution_dict[t] = self.population[i].copy()
+                    total_sols.append(new_sol)
+
+            total_sols = np.array(total_sols, dtype=Solution) 
+            # select pt solution with fittest entries for the current time-step to propagate
+            propogation_sols = self.select_propogate_values(t, total_sols) 
+            # reinitializing the population before advancing to the next time-step
+            self.initialize_solutions(True,t)
+    
+        numStepsForConvergence = [] # number of time-step entries recalculated for each solution to converge
+        for cur_sol in propogation_sols:
+            step = 0
+            # check if first entry of cur_sol converges
+            converged, sugg_sol = self.test_convergence(round((1/self.nt) * step, 5), cur_sol)
+            i = 0
+            while not converged:
+                # replace entry with another entry that does converge
+                cur_sol.solution_dict[round((1/self.nt) * step)] = sugg_sol
+                step += 1
+                if step == self.nt:
+                    step = 0
+                # check if the replacement caused the next entry to not converge anymore. If so, replace next entry as well    
+                converged, sugg_sol = self.test_convergence(round((1/self.nt) * step, 5), cur_sol)
+                i += 1
+            numStepsForConvergence.append(i)
+            
+        return propogation_sols, numStepsForConvergence
