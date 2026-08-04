@@ -461,66 +461,17 @@ class New_Dnsga2:
 
         return solutions[sort_order][:self.pt]
     
-    def generation_step(self, t):
-        # get objective values
-        objective_values = self.evaluate_fitness(t)
-        # assign fronts and crowding values
-        fronts = self.non_dominated_sorting(objective_values)
-        crowding_values = self.calculate_crowding_distance(objective_values)
-        # generate children
-        children, child_sols = self.generate_children(fronts, crowding_values, t)
-        combined_population = np.concatenate((children, self.population))
-        combined_sols = np.concatenate((child_sols, self.solutions))
-        # generate new population by taking top solutions
-        self.generate_new_population(combined_population, combined_sols, t)
+    # generates a new lookback population for time-step t from previous population through children generation and selection
+    def generation_step(self, prop_sol, population, t):
+        children = self.generate_children(prop_sol, population, t)
+        combined_population = np.concatenate((children, population))
+        return self.generate_new_population(prop_sol, combined_population, t)
 
-    def original_iteration(self, t):
-        for i in range(self.tau_t):
-            print('generation',i)
-            self.generation_step(t)
-            # time.sleep(.3)
-            
-        propogate_solutions = self.select_propogate_values(t=t, solutions=self.solutions, population=self.population)
-
-        return propogate_solutions
-    
-    def future_iteration(self, t, top_solutions, last_iteration = False):
-        for i in range(len(top_solutions)):
-            foo = copy.copy(top_solutions[i])
-            top_solutions[i] = Solution()
-            top_solutions[i].solution_dict = foo.solution_dict.copy()
-        
-        original_population = self.population.copy()
-        total_solutions = np.ndarray((self.pt*self.population_size,), 
-                                     Solution)
-        total_population = np.ndarray((self.pt*self.population_size,self.num_vars))
-        print('top solutions for',t, 'len', len(top_solutions))
-        for i in range(len(top_solutions)):
-            print(top_solutions[i].solution_dict)
-        print('\n')
-        
-        #For each propogated solution
-        for i in range(len(top_solutions)):
-            self.population = original_population
-            self.solutions = self.solutions.copy()
-            self.initialize_solutions(t=t,previous_solution=top_solutions[i].solution_dict.copy(), 
-                                      keep_solutions=True)
-            for j in range(self.tau_t):
-                self.generation_step(t)
-
-            for j in range(len(self.solutions)):
-                foo = copy.copy(self.solutions[j])
-                total_solutions[i*self.population_size+j] = Solution()
-                total_solutions[i*self.population_size+j].solution_dict = foo.solution_dict.copy()
-        for i in range(self.pt*self.population_size):
-            total_population[i] = total_solutions[i].solution_dict[t]
-        total_obj_values = self.evaluate_fitness(t, population=total_population, solutions=total_solutions)
-        if last_iteration:
-            return self.select_propogate_values(t=t, solutions=total_solutions,population=total_population,
-                                                                       last_iteration=last_iteration)
-        propogate_solutions = self.select_propogate_values(t=t, solutions=total_solutions, population=total_population)
-            
-        return propogate_solutions
+    # generates a new social population from previous population through children generation and selection
+    def generation_step_social(self, solutions):
+        children = self.generate_children_social(solutions)
+        combined_sols = np.concatenate((children, solutions))
+        return self.generate_new_population_social(combined_sols)
     
     def test_convergence(self):
         possible_sols = [np.array([1,0,0]), np.array([0,1,0]), np.array([0,0,1])]
