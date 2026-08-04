@@ -35,10 +35,10 @@ def crop_profit(x_now, x_past):
     total = bean_price+barley_price+oat_price - calculate_cost(x_now, x_past)
     return -total
 
+# calculates negative of shannon entropy
 def shannon_entropy(x_now, x_past):
-    log = np.log(x_now)
-    px = x_now*log
-    return np.sum(px)
+    x = np.clip(x_now, 1e-12, 1)
+    return np.sum(x*np.log(x))
 
 
 dnsga = New_Dnsga2(objective_list=[crop_profit], constraints=[], 
