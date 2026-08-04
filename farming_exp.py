@@ -74,11 +74,42 @@ def crop_profit_2(x_now, x_past):
     
     return -total
 
-dnsga = New_Dnsga2(objective_list=[crop_profit], constraints=[], 
-                 num_vars=3, min_values=([0]*3), max_values=([1]*3), population_size=10, mutation_percent= .4, tau_t=50,
-                 previous_solution=[0,1,0], pt=5, nt=4)
-values_1, solutions_1 = dnsga.run_newdnsga2(num_loops = 10)
-# for val in values_1:
-#     plt.scatter(val[:,0], val[:,1])
-# plt.ylim((0,1))
-# plt.show()
+num_timesteps = 4
+num_vars = 3
+
+dnsga = New_Dnsga2(objective_list=[crop_profit,shannon_entropy], constraints=[], 
+                 num_vars=num_vars, min_values=([0]*num_vars), max_values=([1]*num_vars), population_size=100, mutation_percent= 0.2, tau_t=10,
+                 previous_solution=[0.5,0,0.5], pt=10, nt=num_timesteps, dynamic_type='a')
+
+dnsga2 = New_Dnsga2(objective_list=[crop_profit,shannon_entropy], constraints=[], 
+                 num_vars=num_vars, min_values=([0]*num_vars), max_values=([1]*num_vars), population_size=200, mutation_percent= 0.1, tau_t=2000,
+                 previous_solution=[0.5,0,0.5], pt=20, nt=num_timesteps, dynamic_type='a')
+
+print("start")
+solutions_1, numStepsForConvergence = dnsga.run_newdnsga2()
+print("first solution done")
+solutions_2 = dnsga2.run_newdnsga2(social=True)
+
+print("solution1: ")
+for x in range(len(solutions_1)):
+    print(solutions_1[x].solution_dict)
+
+print("solution2: ")
+for x in range(len(solutions_2)):
+    print(solutions_2[x].solution_dict)
+
+# evaluates and plots the individual objective values of solutions_1
+# entries for each time-step are color-coded
+for step in range(num_timesteps):
+    values = dnsga.sols_evaluate_fitness(round((1/num_timesteps) * step, 5),solutions_1)
+    plt.scatter(values[:,0], values[:,1])
+
+# evaluates and plots the social objective values of solutions_2
+values = dnsga.sols_evaluate_fitness_social(solutions_2)
+plt.scatter(values[:,0]/num_timesteps, values[:,1]/num_timesteps, marker = "*")
+
+plt.xlabel("Negative of Crop Profit")
+plt.ylabel("Negative of Shannon Entropy")
+plt.title("Pareto Front in Objective Space")
+
+plt.show()
