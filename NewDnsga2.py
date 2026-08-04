@@ -322,27 +322,70 @@ class New_Dnsga2:
             solution.solution_dict[t] = self.mutation(child, t)
         return solution
 
-    
-    
+    # produces the child of two parent entries through crossover
     def crossover(self, parent_1, parent_2):
         #select a random crossover point
         cross_over_point =  np.random.randint(0, self.num_vars)
         child = np.zeros((self.num_vars,))
-        #choose objective values up until crossover point from parent 1
+        #choose variable values up until crossover point from parent 1
         child[:cross_over_point] = parent_1[:cross_over_point]
-        #choose objective values after crossover point from parent 2
+        #choose variable values after crossover point from parent 2
         child[cross_over_point:] = parent_2[cross_over_point:]
-        return child
 
-    def binary_tournament(self, fronts, crowding):
+        if self.normalize:
+            child = child/child.sum(axis=0, keepdims=True)
+        return child
+    
+    # produces a child solution from two parent solutions by crossingover their entries
+    def crossover_social(self, parent_1, parent_2):
+        child_sol = Solution()
+        for step in range(self.nt):
+            t = round(step * 1/self.nt, 5)   
+            child_sol.solution_dict[t] = self.crossover(parent_1.solution_dict[t], parent_2.solution_dict[t])
+        return child_sol
+
+    # selects parents from the lookback population by comparing two random entries from the population at a time    
+    def binary_tournament(self, prop_sol, population, t):
         #generate 2 arrays of parents for binary tournament of length 2*population size
         binary_1 = np.random.randint(0,self.population_size, (2*self.population_size,))
         binary_2 = np.random.randint(0,self.population_size, (2*self.population_size,))
 
         #array for remaining parents from binary tournament
         parents = np.zeros((2*self.population_size, self.num_vars))
-        solutions = np.ndarray((2*self.population_size,), Solution)
 
+        fronts = self.non_dominated_sorting(prop_sol, population, t)
+        crowding = self.calculate_crowding_distance(prop_sol, population, t)
+        #where front of 1st population is better than the 2nd
+        binary_1_smaller = fronts[binary_1] < fronts[binary_2]
+        #where front of 2nd population is better than the 1st
+        binary_2_smaller = fronts[binary_2] < fronts[binary_1]
+        #fronts are the same, so 1st population has geq crowding distance
+        binary_1_crowding = (fronts[binary_1] == fronts[binary_2]) & (crowding[binary_1] >= crowding[binary_2])
+        #fronts are the same, so 2nd population has better crowding distance
+        binary_2_crowding = (fronts[binary_1] == fronts[binary_2]) & (crowding[binary_2] > crowding[binary_1])
+        #combining all the above masks into 1 array
+        parents[np.where(binary_1_smaller),:] = population[binary_1[np.where(binary_1_smaller)],:]
+        parents[np.where(binary_2_smaller),:] = population[binary_2[np.where(binary_2_smaller)],:]
+        parents[np.where(binary_1_crowding),:] = population[binary_1[np.where(binary_1_crowding)],:]
+        parents[np.where(binary_2_crowding),:] = population[binary_2[np.where(binary_2_crowding)],:]
+
+        #setting odd rows as parent 1 and even rows as parent 2
+        parents_1 = parents[::2,:]
+        parents_2 = parents[1::2,:]
+
+        return parents_1, parents_2
+
+    # selects parents from the social population by comparing two random solutions from the population at a time    
+    def binary_tournament_social(self, solutions):
+        #generate 2 arrays of parents for binary tournament of length 2*population size
+        binary_1 = np.random.randint(0,self.population_size, (2*self.population_size,))
+        binary_2 = np.random.randint(0,self.population_size, (2*self.population_size,))
+
+        #array for remaining parents from binary tournament
+        parents = np.ndarray((2*self.population_size,), Solution)
+
+        fronts = self.sols_non_dominated_sorting(solutions, -1, True)
+        crowding = self.sols_calculate_crowding_distance(solutions, -1, True)
         #where front of 1st solution is better than the 2nd
         binary_1_smaller = fronts[binary_1] < fronts[binary_2]
         #where front of 2nd solution is better than the 1st
@@ -352,34 +395,16 @@ class New_Dnsga2:
         #fronts are the same, so 2nd solution has better crowding distance
         binary_2_crowding = (fronts[binary_1] == fronts[binary_2]) & (crowding[binary_2] > crowding[binary_1])
         #combining all the above masks into 1 array
-        parents[np.where(binary_1_smaller),:] = self.population[binary_1[np.where(binary_1_smaller)],:]
-        parents[np.where(binary_2_smaller),:] = self.population[binary_2[np.where(binary_2_smaller)],:]
-        parents[np.where(binary_1_crowding),:] = self.population[binary_1[np.where(binary_1_crowding)],:]
-        parents[np.where(binary_2_crowding),:] = self.population[binary_2[np.where(binary_2_crowding)],:]
-
-        solutions[np.where(binary_1_smaller)] = self.solutions[binary_1[np.where(binary_1_smaller)]]
-        solutions[np.where(binary_2_smaller)] = self.solutions[binary_2[np.where(binary_2_smaller)]]
-        solutions[np.where(binary_1_crowding)] = self.solutions[binary_1[np.where(binary_1_crowding)]]
-        solutions[np.where(binary_2_crowding)] = self.solutions[binary_2[np.where(binary_2_crowding)]]
+        parents[np.where(binary_1_smaller)] = solutions[binary_1[np.where(binary_1_smaller)]]
+        parents[np.where(binary_2_smaller)] = solutions[binary_2[np.where(binary_2_smaller)]]
+        parents[np.where(binary_1_crowding)] = solutions[binary_1[np.where(binary_1_crowding)]]
+        parents[np.where(binary_2_crowding)] = solutions[binary_2[np.where(binary_2_crowding)]]
 
         #setting odd rows as parent 1 and even rows as parent 2
-        parents_1 = parents[::2,:]
-        parents_2 = parents[1::2,:]
+        parents_1 = parents[::2]
+        parents_2 = parents[1::2]
 
-        solutions_1 = solutions[::2,]
-        solutions_2 = solutions[1::2]
-        return parents_1, parents_2, solutions_1, solutions_2
-    
-    def solution_crossover(self, solution_1, solution_2, t):
-        solution = Solution()
-        for i in range(-1,int(t*self.nt+1)):
-            rand = np.random.randint(0, 2)
-            if rand == 0:
-                solution.solution_dict[round(i/self.nt,5)] = solution_1.solution_dict[round(i/self.nt,5)]
-            else:
-                solution.solution_dict[round(i/self.nt,5)] = solution_2.solution_dict[round(i/self.nt,5)]
-        return solution
-
+        return parents_1, parents_2
 
     def generate_children(self, fronts, crowding, t):
         #binary tournament phase:
