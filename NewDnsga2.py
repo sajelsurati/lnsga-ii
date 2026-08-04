@@ -473,27 +473,28 @@ class New_Dnsga2:
         combined_sols = np.concatenate((children, solutions))
         return self.generate_new_population_social(combined_sols)
     
-    def test_convergence(self):
-        possible_sols = [np.array([1,0,0]), np.array([0,1,0]), np.array([0,0,1])]
-        random_sols = np.random.randint(low=0, high=len(self.solutions),size=(10,))
-        convergences = []
-        for sol in random_sols:
-            converge = True
-            for pos in possible_sols:
-                for t in range(self.nt):
-                    obj_vals = []
-                    for obj in self.objective_list:
-                        val1 = obj(self.solutions[sol].solution_dict[round(t/self.nt, 5)], 
-                                   self.solutions[sol].solution_dict[round((t-1)/self.nt)])
-                        val2 = obj(pos, self.solutions[sol].solution_dict[round((t-1)/self.nt, 5)])
-                        if (val1 - val2)/abs(val2) > .1:
-                            converge = False
-            convergences.append(converge)
-        conv_values, conv_counts = np.unique(convergences, return_counts=True)
-        print(conv_values, '\n',conv_counts)
-        if conv_values[np.argmax(conv_counts)]:
-            return True
-        return False
+    # checks if the entry for time-step t_now of a lookback solution is pareto optimal given the entry of the previous time-step
+    def test_convergence(self, t_now, solution):
+        original_entry = solution.solution_dict[t_now]
+        # evolve a population for the current time-step
+        for gen in range(self.tau_t):
+            self.population = self.generation_step(solution, self.population, t_now)
+        population = np.vstack((self.population, original_entry))
+        # assign fronts to the evolved population including the original entry
+        fronts = self.non_dominated_sorting(solution, population, t_now)
+        
+        suggested_entry = -1  #-1 is a dummy
+        if not fronts[self.population_size] == 0: #check if the original entry is on the pareto front
+            sort_order = np.argsort(fronts)
+            i = 4  #so we dont select the same edge values because of their crowding distances
+            while not fronts[sort_order[i]] == 0:  
+                i-=1
+                np.unique
+            best_idx = sort_order[i]    
+            suggested_entry = self.population[best_idx].copy()
+            self.population[best_idx] = self.mutation(self.population[best_idx].copy(), t_now) # so we dont keep selecting this entry for other solutions
+
+        return fronts[self.population_size] == 0, suggested_entry
                             
                 
 
