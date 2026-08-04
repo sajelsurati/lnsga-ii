@@ -25,15 +25,13 @@ def calculate_cost(x_now, x_past):
         total = 0
     return total*.529 # multiply total fertilizer needed by price
     
+# calculates negative of net profit for the three crops
 def crop_profit(x_now, x_past):
-    # print(x_now,t)
-    # all prices are measured in per bushel
-    oat_prices = [3.05, 3.66, 4.33, 4.53, 2.56, 2.63, 2.49, 2.15, 2.02, 2.01]
-    barley_prices = [6.56, 7, 7.07, 5.14, 4.53, 4.4, 4.29, 4.37, 4.4, 5.37]
+    # unit prices are measured in dollars per pound
 
-    bean_price = 37.8*22*x_now[0]
-    barley_price = np.mean(barley_prices)*68*x_now[1]
-    oat_price = np.mean(oat_prices)*69.1*x_now[2]
+    bean_price = 0.312*1955.3*x_now[0]
+    barley_price = 0.118*3561.6*x_now[1]
+    oat_price = 0.0991*2156.8*x_now[2]
     total = bean_price+barley_price+oat_price - calculate_cost(x_now, x_past)
     return -total
 
