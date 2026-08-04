@@ -296,17 +296,32 @@ class New_Dnsga2:
                     (values[[sorted_rows[-1]],i]-values[[sorted_rows[0]],i]))
         return crowding_distance
 
-
+    # mutates a solution entry while fulfillig the constraints of its time-step
     def mutation(self, child, t):
+        # construct an array of numbers between 0 and 1 of size self.num_vars
         mutate = np.random.random((self.num_vars,))
-        fulfills = np.full((self.population_size,), False) # working on this for now.
+
         for i in range(self.num_vars):
             if mutate[i] < self.mutation_percent:
-                fulfills = self.fulfills_constraints([child], t)
                 value = np.random.uniform(self.min_values[i], self.max_values[i])
                 child[i] = value
-
+                if self.normalize:
+                    child = child/child.sum(axis=0, keepdims=True) 
+                while not self.fulfills_constraints([child], t)[0]:
+                    value = np.random.uniform(self.min_values[i], self.max_values[i])
+                    child[i] = value  
+                    if self.normalize:
+                        child = child/child.sum(axis=0, keepdims=True)          
         return child
+
+    # mutates all entries of the given solution
+    def mutation_social(self, solution):
+        for step in range(self.nt):
+            t = round(step * 1/self.nt, 5)
+            child = copy.deepcopy(solution.solution_dict[t])
+            solution.solution_dict[t] = self.mutation(child, t)
+        return solution
+
     
     
     def crossover(self, parent_1, parent_2):
