@@ -3,29 +3,28 @@ from NewDnsga2 import New_Dnsga2
 import matplotlib.pyplot as plt
 import sys
 
+# calculates cost for 3 crops (beans, barley, and oats)
 def calculate_cost(x_now, x_past):
-    # x0 is beans x1 is malting barley x2 is oat
-    # barley is 1.7*EY - STN - N_pc, bean credit is 10
-    # oat is 1.3*EY - STEN - N_pc, bean credit is 10
+    # x0 is beans, x1 is barley, x2 is oats
+    # beans credit is 10 lbs N/acre
 
-    #in BU/ACRE EY for bean is 2167 (calculated from past 6 years of yields) 
-    # for barley is 68
-    # for oat is 69.1
-
-    # Price of ammonia fertilizer is 1318 per ton
-    x_now = x_now / np.sum(x_now)
-    x_past = x_past / np.sum(x_past)
+    # yields are in lbs/acre
+    # average price of ammonia fertilizer is $1057.50 per ton (.529 per pound)
+    
     if np.any(x_now[x_now > 1]):
         sys.exit()
-    acres_per_crop = x_now
-    cost_alphas = [0.05, 1.7, 1.3]
 
-    yields = np.array([22, 68, 69.1])
+    acres_per_crop = x_now
+    cost_alphas = np.array([0.05, 0.035, 0.041])
+
+    yields = np.array([1955.3, 3561.6, 2156.8])
 
     total = (cost_alphas*acres_per_crop).dot(yields.T)
     total = total - 10*x_past[0]
-    return total*.659 # multiply total fertilizer needed by price
-
+    if(total < 0):
+        total = 0
+    return total*.529 # multiply total fertilizer needed by price
+    
 def crop_profit(x_now, x_past):
     # print(x_now,t)
     # all prices are measured in per bushel
