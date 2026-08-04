@@ -449,22 +449,15 @@ class New_Dnsga2:
         combined_sols = combined_sols[sort_order]
         return combined_sols[:self.population_size]
 
-    def select_propogate_values(self, t, solutions, population, last_iteration = False):
-        objective_values = self.evaluate_fitness(t, population=population, solutions=solutions)
-        fronts = self.non_dominated_sorting(objective_values, population=population)
-        crowding_values = self.calculate_crowding_distance(objective_values, population=population)
-        sort_order = np.lexsort((-crowding_values, fronts))
-        print('sorted for t=',t)
-        for i in range(len(sort_order)):
-            print(solutions[sort_order][i].solution_dict)
+    # selects pt solutions with fittest entries for time-step t
+    def select_propogate_values(self, t, solutions, first_iteration = False):
+        # solutions is of size pt and all solutions are self.prev_sol in first iteration so simply return it 
+        if first_iteration:
+            return solutions
 
-        for i in range(len(solutions)):
-            foo = copy.copy(solutions[i])
-            solutions[i] = Solution()
-            solutions[i].solution_dict = foo.solution_dict.copy()
-        
-        if last_iteration:
-            return solutions[sort_order][:self.population_size]
+        fronts = self.sols_non_dominated_sorting(solutions, t)
+        crowding_values = self.sols_calculate_crowding_distance(solutions, t)
+        sort_order = np.lexsort((-crowding_values, fronts))
 
         return solutions[sort_order][:self.pt]
     
