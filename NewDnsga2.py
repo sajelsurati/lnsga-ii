@@ -406,36 +406,48 @@ class New_Dnsga2:
 
         return parents_1, parents_2
 
-    def generate_children(self, fronts, crowding, t):
+    # selects parents from the lookback population and applies crossover and mutation to produce children
+    def generate_children(self, prop_sol, population, t):
         #binary tournament phase:
-        parents_1, parents_2, sols_1, sols_2 = self.binary_tournament(fronts, crowding)
+        parents_1, parents_2 = self.binary_tournament(prop_sol, population, t)
         children = np.empty((len(self.population), self.num_vars))
-        solutions = np.ndarray((self.population_size,), Solution)
+
         for i in range(len(parents_1)):
             child = self.mutation(self.crossover(parents_1[i,:], parents_2[i,:]), t)
-            if self.normalize:
-                child = child/child.sum()
-            child_sol = self.solution_crossover(sols_1[i], sols_2[i], t)
-            child_sol.solution_dict[t] = child
-            while (np.any(np.all(self.population == child, axis=1))):
+            # if child already exists in population, replace it 
+            while (np.any(np.all(population == child, axis=1))):
                 child = self.mutation(self.crossover(parents_1[i,:], parents_2[i,:]), t)
-                if self.normalize:
-                    child = child/child.sum()
-                child_sol.solution_dict[t] = child
             children[i,:] = child
-            solutions[i] = child_sol
-        return children, solutions
+        return children
 
+    # selects parents from the social population and applies crossover and mutation to produce children
+    def generate_children_social(self, solutions):
+        #binary tournament phase:
+        parents_1, parents_2 = self.binary_tournament_social(solutions)
+        children = np.empty((self.population_size,), Solution)
 
-    def generate_new_population(self, combined_pop, combined_sols, t):
-        objective_values = self.evaluate_fitness(t, combined_pop, combined_sols)
-        fronts = self.non_dominated_sorting(objective_values, combined_pop)
-        crowding_values = self.calculate_crowding_distance(objective_values, combined_pop)
+        for i in range(len(parents_1)):
+            child = self.mutation_social(self.crossover_social(parents_1[i], parents_2[i]))
+            children[i] = child
+        return children
+
+    # combined_pop is the combined lookback population of parents and children
+    # this function selects the self.population_size fittest entries of the combined_pop
+    def generate_new_population(self, prop_sol, combined_pop, t):
+        fronts = self.non_dominated_sorting(prop_sol, combined_pop, t)
+        crowding_values = self.calculate_crowding_distance(prop_sol, combined_pop, t)
         sort_order = np.lexsort((-crowding_values, fronts))
         combined_pop = combined_pop[sort_order]
+        return combined_pop[:self.population_size]
+
+    # combined_sols is the combined social population of parents and children
+    # this function selects the self.population_size fittest solutions of the combined_sols
+    def generate_new_population_social(self, combined_sols):
+        fronts = self.sols_non_dominated_sorting(combined_sols, -1, True)
+        crowding_values = self.sols_calculate_crowding_distance(combined_sols, -1, True)
+        sort_order = np.lexsort((-crowding_values, fronts))
         combined_sols = combined_sols[sort_order]
-        self.solutions = combined_sols[:self.population_size]
-        self.population = combined_pop[:self.population_size]
+        return combined_sols[:self.population_size]
 
     def select_propogate_values(self, t, solutions, population, last_iteration = False):
         objective_values = self.evaluate_fitness(t, population=population, solutions=solutions)
