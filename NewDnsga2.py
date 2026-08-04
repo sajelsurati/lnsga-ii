@@ -188,11 +188,9 @@ class New_Dnsga2:
                 
         return objective_values
 
-    def non_dominated_sorting(self, values, population=None):
-        if population is None:
-            population = self.population
-        else:
-            population = population
+    # returns an array of front assignments corresponding to the indices of entries in the given lookback population
+    def non_dominated_sorting(self, prop_sol, population, t):
+        values = self.evaluate_fitness(t, prop_sol, population)
         
         front_assignments = np.zeros((len(population),))
         #ensuring all necessary fronts are calculated
@@ -202,7 +200,7 @@ class New_Dnsga2:
         dominance_list = np.zeros((len(population), len(population)))
         #for each objective value, check if it dominates other values
         for i in range(len(population)):
-            # all values must be geq and there must exist a strictly greater than value
+            # all values must be less or equal and there must exist a strictly lesser value for an entry to dominate another
             dominance_boolean = (np.all(values[i] <= values, axis = 1) & 
                 np.any(values[i] < values, axis = 1))
             dominance_list[:,i] += dominance_boolean.astype(int)
@@ -213,35 +211,91 @@ class New_Dnsga2:
             dominance_sum = np.sum(dominance_list, axis=1)
             #if dominance sum is 0 and the front hasn't been assigned yet
             solutions_to_add = np.logical_and(dominance_sum == 0, front_assignments == -1)
-            #if none can be added, relax standards until at least one solution can belong to the next front
-            while not (np.any(solutions_to_add)):
-                dominance_sum -= 1
-                solutions_to_add = np.logical_and(dominance_sum == 0, front_assignments == -1)
             front_assignments[solutions_to_add] = front_count
             #removing the non-dominated solution columns by changing those columns to 0s
-            trues = np.full((self.population_size,), True)
+            trues = np.full((len(population),), True)
             dominance_list[np.ix_(trues, solutions_to_add)] = 0
             front_count+=1
         return front_assignments
-            
-    def calculate_crowding_distance(self, values, population=None):
-        if population is None:
-            population = self.population
+
+    # returns an array of front assignments corresponding to the indices of solutions in the given solutions list
+    def sols_non_dominated_sorting(self, solutions, t, social=False):
+        if social:
+            #evaluates the overall fitness of every entry in a solution
+            values = self.sols_evaluate_fitness_social(solutions)
         else:
-            population = population
+            #evaluates the fitness of the entries at time-step t
+            values = self.sols_evaluate_fitness(t, solutions)
+
+        front_assignments = np.zeros((len(solutions),))
+        #ensuring all necessary fronts are calculated
+        front_assignments -= 1
+        #an nxn matrix that counts how many values each solution dominates
+        #column represents what rows are dominated
+        dominance_list = np.zeros((len(solutions), len(solutions)))
+        #for each objective value, check if it dominates other values
+        for i in range(len(solutions)):
+            # all values must be less or equal and there must exist a strictly lesser value for a solution to dominate another
+            dominance_boolean = (np.all(values[i] <= values, axis = 1) & 
+                np.any(values[i] < values, axis = 1))
+            dominance_list[:,i] += dominance_boolean.astype(int)
+        front_count = 0
+        #until all solutions have assigned fronts
+        while (np.any(front_assignments < 0)):
+            #sums row-wise, where the non-dominated should have a sum of 0
+            dominance_sum = np.sum(dominance_list, axis=1)
+            #if dominance sum is 0 and the front hasn't been assigned yet
+            solutions_to_add = np.logical_and(dominance_sum == 0, front_assignments == -1)
+            front_assignments[solutions_to_add] = front_count
+            #removing the non-dominated solution columns by changing those columns to 0s
+            trues = np.full((len(solutions),), True)
+            dominance_list[np.ix_(trues, solutions_to_add)] = 0
+            front_count+=1
+        return front_assignments
+    
+    # returns an array of crowding distances corresponding to the indices of entries in the given lookback population     
+    def calculate_crowding_distance(self, prop_sol, population, t):
+        values = self.evaluate_fitness(t, prop_sol, population)
         crowding_distance = np.zeros((len(population),))
+
         for i in range(self.objective_num):
             #sort by ith objective values
             sorted_rows = np.argsort(values[:,i])
-            #boundary solutions have an infinite distance (least crowded)
+
             if (values[[sorted_rows[0]],i] == values[[sorted_rows[-1]],i]):
                 crowding_distance[sorted_rows] += 0
-            #non-boundary solutions have crowding value based on equation given in paper
             else:
+                #boundary solutions have an infinite distance (least crowded)
                 crowding_distance[[sorted_rows[0], sorted_rows[-1]]] = np.inf
+                #non-boundary solutions have crowding value based on equation given in paper
                 crowding_distance[sorted_rows[1:-1]] += ((values[sorted_rows[2:],i]-values[sorted_rows[:-2],i])/
                     (values[[sorted_rows[-1]],i]-values[[sorted_rows[0]],i]))
         return crowding_distance
+
+    # returns an array of crowding distances corresponding to the indices of solutions in the given solutions list
+    def sols_calculate_crowding_distance(self, solutions, t, social=False):
+        if social:
+            #evaluates the overall fitness of every entry in a solution
+            values = self.sols_evaluate_fitness_social(solutions)
+        else:
+            #evaluates the fitness of the entries at time-step t
+            values = self.sols_evaluate_fitness(t, solutions)
+        
+        crowding_distance = np.zeros((len(solutions),))
+        for i in range(self.objective_num):
+            #sort by ith objective values
+            sorted_rows = np.argsort(values[:,i])
+           
+            if (values[[sorted_rows[0]],i] == values[[sorted_rows[-1]],i]):
+                crowding_distance[sorted_rows] += 0
+            else:
+                #boundary solutions have an infinite distance (least crowded)
+                crowding_distance[[sorted_rows[0], sorted_rows[-1]]] = np.inf
+                #non-boundary solutions have crowding value based on equation given in paper
+                crowding_distance[sorted_rows[1:-1]] += ((values[sorted_rows[2:],i]-values[sorted_rows[:-2],i])/
+                    (values[[sorted_rows[-1]],i]-values[[sorted_rows[0]],i]))
+        return crowding_distance
+
 
     def mutation(self, child, t):
         mutate = np.random.random((self.num_vars,))
