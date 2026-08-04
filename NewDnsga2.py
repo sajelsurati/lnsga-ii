@@ -125,7 +125,7 @@ class New_Dnsga2:
             self.population[replacement_arr] = new_solutions
             return
 
-        # initialize the looknack population with random valid entries
+        # initialize the lookback population with random valid entries
         self.population = np.empty((self.population_size, self.num_vars))
         fulfills_constraints = np.full((self.population_size,), False)
         #while the constraints haven't been fulfilled yet
@@ -142,20 +142,50 @@ class New_Dnsga2:
             fulfills_constraints = self.fulfills_constraints(self.population, t)
         return
         
-    def evaluate_fitness(self, t, population=None, solutions=None):
-        if population is None:
-            population = self.population
-            solutions = self.solutions
-        else:
-            population = population
-            solutions = solutions
+    # evaluates the objective values of the lookback population at time t using the previous time's 
+    # entry in propagated_sol as input
+    def evaluate_fitness(self, t, propagated_sol, population):
         objective_values = np.empty((len(population), self.objective_num))
 
-        #sets each row in the objective_value array to the objective values of the solutions
-        for i in range(len( self.objective_list)):
+        #sets each row in the objective_value array to the objective values of the entries in the population
+        for i in range(len(self.objective_list)):
             for j in range(len(population)):
-                objective_values[j,i] = self.objective_list[i](solutions[j].solution_dict[t],
-                                                                solutions[j].solution_dict[round(t-1/self.nt,5)])
+                if t== 0:
+                    # previous time-step for the first time-step is the last time-step because of the looped formulation\
+                    objective_values[j,i] = self.objective_list[i](population[j], propagated_sol.solution_dict[round((1/self.nt) * (self.nt - 1), 5)])
+                else:
+                    step = round(t * self.nt)
+                    previous_t = round((step - 1) / self.nt, 5)
+                    objective_values[j,i] = self.objective_list[i](population[j], propagated_sol.solution_dict[previous_t])
+        return objective_values
+
+    # evaluates the objective values of time-step t's entries in a list of solutions using the previous time's
+    # entries in the same solutions as input
+    def sols_evaluate_fitness(self, t, solutions):
+        objective_values = np.empty((len(solutions), self.objective_num))
+
+        for i in range(len(self.objective_list)):
+            for j in range(len(solutions)):
+                if t == 0:
+                    objective_values[j,i] = self.objective_list[i](solutions[j].solution_dict[t],
+                                                                    solutions[j].solution_dict[round((1/self.nt) * (self.nt - 1), 5)])
+                else:
+                    step = round(t * self.nt)
+                    previous_t = round((step - 1) / self.nt, 5)
+                    objective_values[j,i] = self.objective_list[i](solutions[j].solution_dict[t],
+                                                                    solutions[j].solution_dict[previous_t])
+        return objective_values
+    
+    # evaluates the fitness of the solutions in the social population by evaluating the fitness of each 
+    # entry in a solution and summing up the values
+    def sols_evaluate_fitness_social(self, solutions):
+        objective_values = np.zeros((len(solutions), self.objective_num))
+        
+        for step in range(self.nt):
+                t = round(step / self.nt, 5)
+                fitness = self.sols_evaluate_fitness(t, solutions)
+                objective_values += fitness
+                
         return objective_values
 
     def non_dominated_sorting(self, values, population=None):
