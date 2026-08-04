@@ -47,7 +47,8 @@ class New_Dnsga2:
         for _ in range(self.pt):
             self.solutions.append(Solution())
         self.solutions = np.array(self.solutions,dtype=Solution)
-
+                     
+    # checks if the lookback population fulfills all constraints 
     def fulfills_constraints(self, population, t):
         constraint_values = np.full((len(population),), True)
         for constraint in self.constraints:
@@ -56,24 +57,47 @@ class New_Dnsga2:
         return constraint_values
 
 
-    def initialize_solutions(self, recalculate=False, t=0.0, previous_solution=None, keep_solutions=False):
-        if type(previous_solution) == list:
-            previous_solution = {round(-1/self.nt,5) : previous_solution}
-        if not previous_solution is None:
-            for i in range(self.population_size):
-                # self.solutions[i].solution_dict = self.solutions[i].solution_dict.copy()
-                if keep_solutions:
-                    curr_sol =  self.solutions[i].solution_dict[t].copy()
-                    self.solutions[i].solution_dict = previous_solution.copy()
-                    self.solutions[i].solution_dict[t] = curr_sol
-                else:
-                    self.solutions[i].solution_dict = previous_solution.copy()
-        
-        if keep_solutions:
+    # recalculate means replace zeta of the population with random or mutated values
+    def initialize_solutions(self, recalculate=False, t=0.0, previous_solution=None, social = False):
+        if social:
+            self.solutions = [] #list of solution objects
+            # solution size increases from pt to population_size
+            for _ in range(self.population_size):
+                self.solutions.append(Solution())
+            self.solutions = np.array(self.solutions,dtype=Solution)
+
+            # initialize the social population with random valid variables 
+            for step in range(self.nt):
+                t = round(step / self.nt, 5)
+                self.population = np.empty((self.population_size, self.num_vars))
+                fulfills_constraints = np.full((self.population_size,), False)
+                #while the constraints haven't been fulfilled yet
+                while (np.any(np.logical_not(fulfills_constraints))):
+                    for i in range(self.num_vars):
+                        #initialize solutions to different values in the given ranges
+                        solution_values = np.random.uniform(self.min_values[i], self.max_values[i], 
+                                                                    (len(np.where(np.logical_not(fulfills_constraints))[0]),))
+                        #replace the entries that don't fulfill constraints with new entries 
+                        self.population[np.where(np.logical_not(fulfills_constraints)),i] = solution_values
+                    if self.normalize:    
+                        self.population = self.population/np.expand_dims(self.population.sum(axis=1), axis=1)    
+                    #checks whether constraints are fulfilled
+                    fulfills_constraints = self.fulfills_constraints(self.population, t)
+                
+                for i in range(self.population_size):
+                    self.solutions[i].solution_dict[t] = self.population[i,:]
             return
 
+        # populating self.soliutions with copies of previous solution
+        if type(previous_solution) == list:
+            previous_solution = {0 : previous_solution}
+        if not previous_solution is None:
+            for i in range(self.pt):
+                self.solutions[i].solution_dict = copy.deepcopy(previous_solution)
+        
+
         if recalculate:
-            replacement_size = min(1, int(self.population_size*self.zeta))
+            replacement_size = max(1, int(self.population_size*self.zeta))
             replacement_arr = np.random.choice(np.arange(self.population_size), (replacement_size,))
             if self.dynamic_type == 'a':
                 fulfills_constraints = np.full((replacement_size,), False)
@@ -83,40 +107,41 @@ class New_Dnsga2:
                         #initialize solutions to different values in the given ranges
                         solution_values = np.random.uniform(self.min_values[i], self.max_values[i], 
                                                             (len(np.where(np.logical_not(fulfills_constraints))[0]),))
-                        #below is just for integers
+                        #replace the entries that don't fulfill constraints with new entries 
                         new_solutions[np.where(np.logical_not(fulfills_constraints)),i] = solution_values
-                    #checks whether constraints are fulfilled
-                    fulfills_constraints = self.fulfills_constraints(solution_values, 0)
+                    
                     if self.normalize:
-                        new_solutions = new_solutions/new_solutions.sum(axis=1)
+                        new_solutions = new_solutions/new_solutions.sum(axis=1, keepdims = True)
+
+                    #checks whether constraints are fulfilled
+                    fulfills_constraints = self.fulfills_constraints(new_solutions, t)
                         
             else:
                 new_solutions = self.population[np.random.choice(np.arange(self.population_size), (replacement_size,))]
+                for i in range(replacement_size):
+                    new_solutions[i] = self.mutation(new_solutions[i], t)
                 if self.normalize:
-                    new_solutions = new_solutions/new_solutions.sum(axis=1)
+                    new_solutions = new_solutions/new_solutions.sum(axis=1, keepdims = True)
             self.population[replacement_arr] = new_solutions
-            for i in range(self.population_size):
-                self.solutions[i].solution_dict[t] = self.population[i,:]
             return
 
+        # initialize the looknack population with random valid entries
         self.population = np.empty((self.population_size, self.num_vars))
         fulfills_constraints = np.full((self.population_size,), False)
         #while the constraints haven't been fulfilled yet
         while (np.any(np.logical_not(fulfills_constraints))):
             for i in range(self.num_vars):
                 #initialize solutions to different values in the given ranges
-
                 solution_values = np.random.uniform(self.min_values[i], self.max_values[i], 
                                                             (len(np.where(np.logical_not(fulfills_constraints))[0]),))
+                #replace the entries that don't fulfill constraints with new entries 
                 self.population[np.where(np.logical_not(fulfills_constraints)),i] = solution_values
+            if self.normalize:    
+                self.population = self.population/np.expand_dims(self.population.sum(axis=1), axis=1)    
             #checks whether constraints are fulfilled
-            fulfills_constraints = self.fulfills_constraints(self.population, 0)
-        self.population = self.population/np.expand_dims(self.population.sum(axis=1), axis=1)
-        for i in range(self.population_size):
-            self.solutions[i].solution_dict[t] = self.population[i,:]
-
+            fulfills_constraints = self.fulfills_constraints(self.population, t)
         return
-
+        
     def evaluate_fitness(self, t, population=None, solutions=None):
         if population is None:
             population = self.population
