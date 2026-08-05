@@ -9,7 +9,7 @@ def calculate_cost(x_now, x_past):
     # beans credit is 10 lbs N/acre
 
     # yields are in lbs/acre
-    # average price of ammonia fertilizer is $1057.50 per ton (.529 per pound)
+    # average price of ammonia fertilizer is $1022.50 per ton (.511 per pound)
     
     if np.any(x_now[x_now > 1]):
         sys.exit()
@@ -23,7 +23,7 @@ def calculate_cost(x_now, x_past):
     total = total - 10*x_past[0]
     if(total < 0):
         total = 0
-    return total*.529 # multiply total fertilizer needed by price
+    return total*.511 # multiply total fertilizer needed by price
     
 # calculates negative of net profit for the three crops
 def crop_profit(x_now, x_past):
@@ -48,7 +48,7 @@ def calculate_cost_2(x_now, x_past):
     # soybeans credit is 20 lbs N/acre
 
     # yields are in lbs/acre
-    # average price of ammonia fertilizer is $1057.50 per ton (.529 per pound)
+    # average price of ammonia fertilizer is $1022.50 per ton (.511 per pound)
     
     if np.any(x_now[x_now > 1]):
         sys.exit()
@@ -61,7 +61,7 @@ def calculate_cost_2(x_now, x_past):
     total = total - 10*x_past[0] - 20*x_past[1]
     if(total < 0):
         total = 0
-    return total*.529 # multiply total fertilizer needed by price
+    return total*.511 # multiply total fertilizer needed by price
 
 #  calculates negative of net profit for the seven crops
 def crop_profit_2(x_now, x_past):
