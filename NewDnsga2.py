@@ -127,7 +127,7 @@ class New_Dnsga2:
             self.population[replacement_arr] = new_solutions
             return
 
-        # initialize the looknack population with random valid entries
+        # initialize the lookback population with random valid entries
         self.population = np.empty((self.population_size, self.num_vars))
         fulfills_constraints = np.full((self.population_size,), False)
         #while the constraints haven't been fulfilled yet
